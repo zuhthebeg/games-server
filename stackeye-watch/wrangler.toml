@@ -1,11 +1,14 @@
 name = "stackeye-watch"
 main = "index.mjs"
 compatibility_date = "2026-03-02"
-workers_dev = false
+workers_dev = true
 preview_urls = false
 
-[vars]
-GAME_ORIGIN = "https://game.cocy.io"
+[assets]
+directory = "./dist"
+run_worker_first = ["/v1/*"]
+html_handling = "force-trailing-slash"
+not_found_handling = "none"
 
 [observability]
 enabled = false
@@ -21,9 +24,9 @@ new_sqlite_classes = ["WatchSession"]
 [[ratelimits]]
 name = "CREATE_LIMIT"
 namespace_id = "3394301"
-simple = { limit = 5, period = 60 }
+simple = { limit = 3, period = 60 }
 
 [[ratelimits]]
 name = "TRAFFIC_LIMIT"
 namespace_id = "3394302"
-simple = { limit = 1800, period = 60 }
+simple = { limit = 30, period = 60 }
