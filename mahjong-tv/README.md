@@ -1,0 +1,7 @@
+# Isolated Taiwanese Mahjong TV relay
+
+See `games/mahjong/tv/README.md` for build, test, release and rollback. Adapted from separately reviewed StackEye 58a36938; no imports from or modifications to that Worker or ordinary multiplayer rules.
+
+Dedicated workers.dev, same origin only, read fragments (128-bit) and publisher keys (256-bit) carried separately as WebSocket subprotocol offers (or explicit revocation headers). Verify both client and server identical schemas. Viewer traffic is receive-only. Uses memory for one frame, credentials, connection set, and expiry; one UTC-day admission counter row is the only storage write. No analytics or capability logging.
+
+Limits: 12 creations per UTC day globally, 3/minute per edge source for creation, 30/minute per edge source for upgrades/revocation, one publisher and four viewers, 32 lifetime attaches, at most 4 KiB per frame and 10 messages/s per active session, 22 seconds without valid input or 30 minutes maximum. The ordinary UI sends on change and a heartbeat every five seconds, waiting on acknowledgement and at least 130ms between sends. Session expiry also closes existing viewers. Max active DO time admitted by this Worker is 12 × 30 minutes/day from each day's admissions (arbitrary UTC windows can straddle two days); do not treat this cap as certification of account-wide quota or protection from volumetric edge requests. Invalid operations cannot prolong idle expiry. Limits and free-tier fit are design bounds; account quota and live edge behavior are for independent release review.

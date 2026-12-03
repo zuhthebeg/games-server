@@ -1,0 +1,32 @@
+name = "mahjong-tv"
+main = "index.mjs"
+compatibility_date = "2026-03-02"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist"
+run_worker_first = ["/v1/*"]
+html_handling = "force-trailing-slash"
+not_found_handling = "none"
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "SESSIONS"
+class_name = "WatchSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WatchSession"]
+
+[[ratelimits]]
+name = "CREATE_LIMIT"
+namespace_id = "3400301"
+simple = { limit = 3, period = 60 }
+
+[[ratelimits]]
+name = "TRAFFIC_LIMIT"
+namespace_id = "3400302"
+simple = { limit = 30, period = 60 }
