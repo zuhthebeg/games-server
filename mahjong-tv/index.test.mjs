@@ -1,10 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import worker,{WatchSession} from './index.mjs';
+import {valid} from './schema.mjs';
 const url='https://mahjong-test.invalid/v1/mahjong-tv', origin=new URL(url).origin, w='b'.repeat(64), r='a'.repeat(32);
 const full={dealer:0,wind:0,honba:0,handNo:1,remain:80,lang:'ko',turn:0,result:null,
   seats:[0,1,2,3].map(wind=>({wind,score:500000,discards:[],flowers:[],melds:[]}))};
 const payload=JSON.stringify(full);
+const win=bet=>({...full,turn:null,result:{kind:'tsumo',winner:2,from:null,tai:3,bet,
+  delta:[-bet,-bet,3*bet,-bet],yaku:[['멘젠츠모',3]]}});
+for(const bet of [100,1000,10000,100000]){
+  test(`relay schema accepts a ${bet}G winning settlement`,()=>assert.equal(valid(win(bet)),true));
+}
+test('relay schema rejects unsupported stakes and private settlement fields',()=>{
+  for(const bet of [0,99,101,500,100001,'100'])assert.equal(valid(win(bet)),false);
+  const frame=win(1000);frame.result.winningHand=['m1'];assert.equal(valid(frame),false);
+});
 function internal(method,authority='',path='/'){
   return new Request('https://internal.invalid'+path,{method,headers:{'X-Watch-Publisher':authority,...method==='GET'&&{Upgrade:'websocket'}}});
 }

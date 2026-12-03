@@ -19,7 +19,7 @@ function result(r) {
   if (keys(r,'kind') && r.kind === 'draw') return true;
   return keys(r,'bet,delta,from,kind,tai,winner,yaku') && seat(r.winner) &&
     (r.kind === 'tsumo' ? r.from === null : r.kind === 'ron' && seat(r.from) && r.from !== r.winner) &&
-    [1000,10000,100000].includes(r.bet) && int(r.tai,0,200) && list(r.delta,4,gold) && r.delta.length === 4 &&
+    [100,1000,10000,100000].includes(r.bet) && int(r.tai,0,200) && list(r.delta,4,gold) && r.delta.length === 4 &&
     list(r.yaku, 32, y => Array.isArray(y) && y.length === 2 && matches(y[0],YAKU) && int(y[1],1,200));
 }
 export function valid(s) {
