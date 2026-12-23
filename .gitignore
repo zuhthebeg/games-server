@@ -7,6 +7,9 @@ node_modules/
 
 # Build
 dist/
+!/dist/
+/dist/*
+!/dist/wh-v1/
 
 # IDE
 .idea/
