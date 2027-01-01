@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS wh_luna (
+ pair TEXT PRIMARY KEY,
+ score INTEGER CHECK(score BETWEEN 0 AND 99),
+ started INTEGER NOT NULL,
+ bucket TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS wh_luna_rate ON wh_luna(started,bucket);

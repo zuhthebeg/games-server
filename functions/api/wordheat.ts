@@ -1,3 +1,4 @@
+import { rate, locale } from '../../shared/luna'
 import { associate, pct, unpack, frequent, estimateScore } from '../../shared/association.mjs'
 // Public asynchronous WordHeat. Never send a row, answer, identity or vector to a player.
 type Bindings = { DB: D1Database; ASSETS: Fetcher }
@@ -207,6 +208,18 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
   const db = env.DB,
     me = await digest('maker:' + key)
   try {
+    if (action === 'rate') {
+      const { language, words } = data
+      if (!locale(language) || typeof answer !== 'string' || !Array.isArray(words) || !words.length || words.length > 8)
+        return fail('request')
+      const valid = await Promise.all([answer,...words].map(async w=>{
+        if(typeof w!=='string'||!w.length||w.length>20) return false
+        const dict=await extra<number>(env,request.url,language==='ko'?String(shard(w)):language)
+        return Object.hasOwn(dict,w)
+      }))
+      if(!valid.every(Boolean))return fail('word')
+      return reply(await rate(env,request,language,answer,words))
+    }
     if (action === 'list') {
       const before = Number(data.before) || Number.MAX_SAFE_INTEGER
       if (!Number.isSafeInteger(before) || before <= 0) return fail('request')
@@ -230,10 +243,13 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
       if (!Array.isArray(words)) return fail('refresh')
       if (!words.length || words.length > 5 || !words.every(word)) return fail('hint')
       if (new Set(words).size !== words.length) return fail('repeat')
-      if (words.some((w) => w.includes(answer) || answer.includes(w))) return fail('reveal')
+      const luna = data.version === 3
+      if (words.some((w) => w.includes(answer) || (!luna && answer.includes(w)))) return fail('reveal')
       const check = await current(env, request.url, answer)
       if (!check) return fail('answer')
-      const values = await Promise.all(words.map((w) => check.heat(w)))
+      const known = await Promise.all(words.map(async (w) => Object.hasOwn(await extra<number>(env,request.url,String(shard(w))),w)))
+      if(!known.every(Boolean)) return fail('word')
+      const values = luna ? (await rate(env,request,'ko',answer,words)).scores : await Promise.all(words.map((w) => check.heat(w)))
       const hints: Hint[] = []
       for (const [i, s] of values.entries()) {
         if (s === null) return fail('word')
@@ -241,7 +257,11 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
         hints.push({ w: words[i], s })
       }
       const hit = hints[hints.length - 1].s >= 95
-      if (!hit && words.length === 5) hints.push({ ...(await check.auto(words)), a: 1 })
+      if (!hit && words.length === 5) {
+        const last=await check.auto(words)
+        if(luna)last.s=(await rate(env,request,'ko',answer,[last.w])).scores[0]
+        hints.push({...last,a:1})
+      }
       const done = hit || words.length === 5
       if (action === 'hint') return reply({ hints, done })
       if (!done || typeof data.listed !== 'boolean') return fail('incomplete')
@@ -262,7 +282,7 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
           quota,
           now,
           answer,
-          JSON.stringify({ v: 2, hints }),
+          JSON.stringify({ v: luna ? 3 : 2, hints }),
           hints[0].s,
           Number(data.listed),
           quota,
@@ -292,6 +312,11 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
         db.prepare('SELECT solves FROM wh_puzzles WHERE id=? AND closed=0').bind(id),
       ])
       return r.results.length ? reply({ heat: 100, solves: r.results[0].solves }) : fail('missing', 404)
+    }
+    if(p.hint.startsWith('{') && JSON.parse(p.hint).v===3){
+      if(!Object.hasOwn(await extra<number>(env,request.url,String(shard(guess))), guess)) return fail('word')
+      const {scores}=await rate(env,request,'ko',p.answer,[guess])
+      return reply({heat:scores[0]})
     }
     if (p.hint.startsWith('[') || p.hint.startsWith('{')) {
       const check = await (p.hint.startsWith('{') ? current : judge)(env, request.url, p.answer)
