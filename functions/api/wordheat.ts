@@ -1,3 +1,4 @@
+import { associate, pct, unpack, frequent, estimateScore } from '../../shared/association.mjs'
 // Public asynchronous WordHeat. Never send a row, answer, identity or vector to a player.
 type Bindings = { DB: D1Database; ASSETS: Fetcher }
 type Entry = [string, string]
@@ -20,7 +21,12 @@ const digest = async (s: string) =>
 const token = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s)
 const word = (s: unknown): s is string => typeof s === 'string' && /^[가-힣]{1,20}$/.test(s)
 // Earlier puzzles store a single Korean word. New ones carry ordered, server-scored hints.
-const clues = (p: Puzzle): Hint[] => (p.hint.startsWith('[') ? JSON.parse(p.hint) : [{ w: p.hint, s: p.heat }])
+const clues = (p: Puzzle): Hint[] =>
+  p.hint.startsWith('{')
+    ? JSON.parse(p.hint).hints
+    : p.hint.startsWith('[')
+      ? JSON.parse(p.hint)
+      : [{ w: p.hint, s: p.heat }]
 const visible = (p: Puzzle, me: string) => ({
   id: p.id,
   seq: p.seq,
@@ -50,7 +56,7 @@ async function lookup(env: Bindings, url: string, w: string) {
   return rows[w]
 }
 // Same quantized cosine and category bonus as wordheat/space.mjs. Only exact hits reach 100.
-function score(a: Entry, b: Entry, x = atob(a[0]), liveScore = false) {
+function cosine(a: Entry, b: Entry, x = atob(a[0]), liveScore = false) {
   const y = atob(b[0])
   let xx = 0,
     yy = 0,
@@ -65,7 +71,10 @@ function score(a: Entry, b: Entry, x = atob(a[0]), liveScore = false) {
     }
   }
   const length = (n: number) => (liveScore ? Math.fround(Math.sqrt(n)) : Math.sqrt(n))
-  const sim = xy / (length(xx) * length(yy) || 1)
+  return xy / (length(xx) * length(yy) || 1)
+}
+function score(a: Entry, b: Entry, x = atob(a[0]), liveScore = false) {
+  const sim = cosine(a, b, x, liveScore)
   const n = Math.round(8 + 91 * (1 - Math.exp(-3.9 * Math.max(0, sim))))
   return Math.min(99, a[1] && a[1] === b[1] ? Math.max(52, n + 8) : n)
 }
@@ -128,6 +137,64 @@ async function judge(env: Bindings, url: string, answer: string) {
     },
   }
 }
+// v2 is selected only for new puzzles. Preserve both older hint formats.
+const supplemental = new Map<string, Record<string, any>>()
+async function extra<T>(env: Bindings, url: string, name: string) {
+  let chunk = supplemental.get(name)
+  if (!chunk) {
+    const r = await env.ASSETS.fetch(new URL('/wh-v2/' + name + '.json', url).href)
+    if (!r.ok) throw Error('association data')
+    chunk = await r.json<Record<string, T>>()
+    if (supplemental.size >= 20) supplemental.delete(supplemental.keys().next().value!)
+    supplemental.set(name, chunk)
+  }
+  return chunk as Record<string, T>
+}
+async function current(env: Bindings, url: string, answer: string) {
+  const a = await lookup(env, url, answer)
+  if (!a) return null
+  const key = await extra<string[]>(env, url, 'clues')
+  const coded = key[answer] && (await extra<string>(env, url, 'r' + (shard(answer) & 31)))[answer]
+  if (key[answer] && !coded) throw Error('unknown release')
+  const bytes = coded ? Uint8Array.from(atob(coded), (c) => c.charCodeAt(0)) : null
+  const neighbors = bytes ? unpack(bytes, 2048, 640) : null
+  const heat = async (w: string) => {
+    if (answer === w) return 100
+    const i = (await extra<number>(env, url, String(shard(w))))[w]
+    if (i == null) return null
+    if (i === -2) return pct(associate(9, answer, w, key, a[1]))
+    const b = await lookup(env, url, w)
+    if (!b) return null
+    const q = bytes && i >= 0 ? (i < 4096 ? frequent(bytes[i >> 1], i) : neighbors!.get(i)) : undefined
+    const v = estimateScore(cosine(a, b, atob(a[0]), false), a[1] && a[1] === b[1], !!bytes && i >= 0, q)
+    return pct(associate(v, answer, w, key, a[1]))
+  }
+  // Custom answers can have no close enough word. Never fabricate a hot score.
+  const auto = async (used: string[]) => {
+    let list = key[answer]
+    if (!list) {
+      const rules = (live ??= await asset<Rules>(env, url, 'live'))
+      list = Object.entries(rules.targets)
+        .filter(([x]) => !used.includes(x) && !x.includes(answer) && !answer.includes(x))
+        .map(([x, b]) => ({
+          x,
+          s: associate(
+            estimateScore(cosine(a, b, atob(a[0]), false), false, false, undefined),
+            answer,
+            x,
+            key,
+            a[1],
+          ),
+        }))
+        .sort((x, y) => y.s - x.s)
+        .map((x) => x.x)
+    }
+    const w = list.find((x) => !used.includes(x))!
+    return { w, s: (await heat(w))! }
+  }
+  return { heat, auto }
+}
+
 export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) => {
   if (
     !request.headers.get('content-type')?.startsWith('application/json') ||
@@ -164,7 +231,7 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
       if (!words.length || words.length > 5 || !words.every(word)) return fail('hint')
       if (new Set(words).size !== words.length) return fail('repeat')
       if (words.some((w) => w.includes(answer) || answer.includes(w))) return fail('reveal')
-      const check = await judge(env, request.url, answer)
+      const check = await current(env, request.url, answer)
       if (!check) return fail('answer')
       const values = await Promise.all(words.map((w) => check.heat(w)))
       const hints: Hint[] = []
@@ -174,7 +241,7 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
         hints.push({ w: words[i], s })
       }
       const hit = hints[hints.length - 1].s >= 95
-      if (!hit && words.length === 5) hints.push({ ...check.auto, a: 1 })
+      if (!hit && words.length === 5) hints.push({ ...(await check.auto(words)), a: 1 })
       const done = hit || words.length === 5
       if (action === 'hint') return reply({ hints, done })
       if (!done || typeof data.listed !== 'boolean') return fail('incomplete')
@@ -189,7 +256,17 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
         SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM wh_puzzles WHERE quota=?)<30
         RETURNING seq,id,maker,hint,heat,solves,listed`,
         )
-        .bind(code, me, quota, now, answer, JSON.stringify(hints), hints[0].s, Number(data.listed), quota)
+        .bind(
+          code,
+          me,
+          quota,
+          now,
+          answer,
+          JSON.stringify({ v: 2, hints }),
+          hints[0].s,
+          Number(data.listed),
+          quota,
+        )
         .first<Puzzle>()
       return p ? reply(visible(p, me)) : fail('limit', 429)
     }
@@ -216,8 +293,8 @@ export const onRequestPost: PagesFunction<Bindings> = async ({ env, request }) =
       ])
       return r.results.length ? reply({ heat: 100, solves: r.results[0].solves }) : fail('missing', 404)
     }
-    if (p.hint.startsWith('[')) {
-      const check = await judge(env, request.url, p.answer)
+    if (p.hint.startsWith('[') || p.hint.startsWith('{')) {
+      const check = await (p.hint.startsWith('{') ? current : judge)(env, request.url, p.answer)
       if (!check) return fail('offline', 503)
       const heat = await check.heat(guess)
       return heat === null ? fail('word') : reply({ heat })

@@ -10,6 +10,7 @@ dist/
 !/dist/
 /dist/*
 !/dist/wh-v1/
+!/dist/wh-v2/
 
 # IDE
 .idea/

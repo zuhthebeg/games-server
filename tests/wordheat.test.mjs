@@ -26,18 +26,18 @@ assert.equal((await check(['바다표범'], 400)).error, 'reveal')
 assert.equal((await check(['파도', '여름'], 400)).error, 'finished')
 assert.equal((await check(['쀏쀏쀏'], 400)).error, 'word')
 assert.equal((await check(['갯벌'])).done, false)
-const done = await check(['여름', '해수욕장'])
+const done = await check(['여름', '해변'])
 assert.equal(done.done, true)
 assert.deepEqual(done.hints, [
-  { w: '여름', s: 78 },
-  { w: '해수욕장', s: 95 },
+  { w: '여름', s: 79 },
+  { w: '해변', s: 97 },
 ])
 const five = ['의자', '연필', '우유', '축구', '학교']
 assert.equal((await check([...five.slice(0, 4), '파도'])).hints.length, 5)
 const auto = await check(five)
-assert.deepEqual(auto.hints.at(-1), { w: '해변', s: 99, a: 1 })
+assert.deepEqual(auto.hints.at(-1), { w: '파도', s: 99, a: 1 })
 assert.equal(auto.hints.length, 6)
-const { id } = await check(['여름', '해수욕장'], 200, 'create')
+const { id } = await check(['여름', '해변'], 200, 'create')
 assert.deepEqual((await post(b, 'get', { id })).hints, done.hints)
 const privateOne = await post(owner, 'create', { answer: '바다', hints: five, listed: false })
 assert.deepEqual(privateOne.hints, auto.hints)
@@ -51,7 +51,7 @@ await post(a, 'guess', { id, guess: '쀏쀏쀏' }, 400)
 const warm = await post(a, 'guess', { id, guess: '파도' })
 assert.equal(warm.heat, 99)
 assert.equal((await post(a, 'guess', { id, guess: '여름' })).heat, list.find((p) => p.id === id).heat)
-assert.equal((await post(a, 'guess', { id, guess: '해변' })).heat, 99)
+assert.equal((await post(a, 'guess', { id, guess: '해변' })).heat, 97)
 await Promise.all(
   [a, a, b].map((k) => post(k, 'guess', { id, guess: '바다' }).then((v) => assert.equal(v.heat, 100))),
 )
@@ -61,3 +61,15 @@ await post(a, 'get', { id }, 404)
 await post(a, 'guess', { id, guess: '바다' }, 404)
 await post(owner, 'close', { id: privateOne.id })
 console.log('PASS list, privacy, owner, guess, unique, close', warm)
+
+const compare = async(answer,a,b) => {
+ const at=async w=>(await post(owner, 'hint',{answer,hints:[w]})).hints[0].s
+ assert.ok(await at(a)>=95)
+ assert.ok(await at(b)<95)
+}
+await compare('망치','못','망고')
+await compare('주사기','바늘','주사위')
+await compare('칫솔','치약','깃털')
+const custom=await post(owner,'hint',{answer:'학교',hints:[...five.slice(0,4),'자동차']})
+assert.equal(custom.done,true)
+assert.ok(custom.hints.slice(0,5).every(x=>x.s<95))

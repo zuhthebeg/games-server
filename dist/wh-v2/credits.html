@@ -1,0 +1,13 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>단어 온도 — 데이터 출처</title><main style="max-width:40rem;margin:0 auto;padding:16px;font:15px/1.6 system-ui,sans-serif"><h1>단어 온도 — 데이터 출처</h1>
+<p><code>ko/</code>와 파티룸 영어·번체의 가공 단어장과 연상 점수표는 <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>으로 배포합니다.</p>
+<ul>
+<li>기본 단어장: <a href="https://github.com/rspeer/wordfreq/tree/v3.1.1">wordfreq 3.1.1</a> (Robyn Speer 외, CC BY-SA 4.0). 상위 출처: Google Books Ngram, Leeds Internet Corpus, Wikipedia, ParaCrawl, OPUS OpenSubtitles 2018, <a href="https://www.opensubtitles.org/">OpenSubtitles</a>, SUBTLEX. <a href="https://pypi.org/project/wordfreq/3.1.1/#license">전체 출처</a>.</li>
+<li>추가 명사: <a href="https://bitbucket.org/eunjeon/mecab-ko-dic">mecab-ko-dic 2.1.1-20180720</a> (Apache License 2.0)의 일반·고유 명사 표제어.</li>
+<li>한국어·중국어: <a href="https://fasttext.cc/docs/en/crawl-vectors.html">fastText Common Crawl + Wikipedia</a> (Grave 외, 2018, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>). 단어별 유사도를 계산하고 빈도와 근접도에 따라 압축했습니다. 번체는 중국어 벡터 일부와 <a href="https://github.com/BYVoid/OpenCC">OpenCC</a>를 사용하고 대만에서 쓰는 표현을 추가했습니다.</li>
+<li>영어: <a href="https://github.com/stanfordnlp/GloVe">Stanford GloVe 6B 100d</a> (Pennington, Socher &amp; Manning, Wikipedia 2014 + Gigaword 5, PDDL). 파티룸은 영어와 번체를 한국어로 옮겨 채점하지 않고 언어별로 유사도와 연상어를 계산합니다.</li>
+<li>한국어 기본 사전 207,106개 중 fastText에 없는 단어나 직접 출제한 사전 밖의 주제에는 <a href="https://huggingface.co/BAAI/bge-m3">BGE-M3</a> (MIT) 압축 벡터를 보조로 사용합니다. 초기 문제의 기존 점수표에는 <a href="https://huggingface.co/intfloat/multilingual-e5-small">multilingual-e5-small</a> (MIT)도 사용했습니다. 기존 게시판 문제의 점수는 유지됩니다.</li>
+<li>GPT-6 Luna로 언어별 연상어 후보를 만들고 정답 노출과 중복을 걸러낸 뒤 일부를 직접 편집했습니다. 온도는 확률이 아닌 게임 점수입니다. 한국어 기본 문제는 핵심 연상어가 95% 이상, 정답만 100%입니다. 플레이 중에는 생성 AI를 호출하지 않습니다. 모두의 문제는 정답을 보호하기 위해 서버에서 채점합니다.</li>
+<li>AI 루돌프는 전체 선택지와 공개된 힌트, 자신의 추측 결과로 근사 온도를 비교하며 상대방이 고른 정답이나 채점 표를 읽지 않습니다.</li>
+<li>대기실 QR 코드(<code>qr.mjs</code>)는 브라우저 안에서 직접 만들며 외부 서비스를 부르지 않습니다. 구성은 <a href="https://www.nayuki.io/page/qr-code-generator-library">Project Nayuki QR Code generator</a> (MIT)를 참고했습니다. QR Code는 DENSO WAVE의 등록 상표입니다.</li>
+</ul>
+<p><a href="https://game.cocy.io/wordheat/">단어 온도로 돌아가기</a></p></main></html>
